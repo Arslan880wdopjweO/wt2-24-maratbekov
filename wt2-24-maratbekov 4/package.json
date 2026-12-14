@@ -1,0 +1,14 @@
+{
+  "name": "wt2-24-maratbekov",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Assignment A1: Museum and Art Gallery Catalog, variant 24",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --env-file-if-exists=.env --watch server.js",
+    "test": "node --test"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

@@ -1,0 +1,76 @@
+{
+  "info": {
+    "name": "WT2 A1 — Variant 24 Museum Capacity",
+    "description": "Requests for the variant 24 exhibition capacity calculator.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Calculate exhibition capacity",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:3000/api/calculate?hallArea=240&m2PerVisitor=4&openingHours=8&visitLengthMin=60",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "calculate"],
+          "query": [
+            { "key": "hallArea", "value": "240" },
+            { "key": "m2PerVisitor", "value": "4" },
+            { "key": "openingHours", "value": "8" },
+            { "key": "visitLengthMin", "value": "60" }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Daily capacity is 480 visitors', function () { pm.expect(pm.response.json().result.visitorsPerDay).to.eql(480); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Validation error for invalid hall area",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:3000/api/calculate?hallArea=0&m2PerVisitor=4&openingHours=8&visitLengthMin=60",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "calculate"],
+          "query": [
+            { "key": "hallArea", "value": "0" },
+            { "key": "m2PerVisitor", "value": "4" },
+            { "key": "openingHours", "value": "8" },
+            { "key": "visitLengthMin", "value": "60" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get recent calculations",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:3000/api/history?limit=10",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "history"],
+          "query": [{ "key": "limit", "value": "10" }]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "seed-variant-24",
+    "input": {
+      "hallArea": 240,
+      "m2PerVisitor": 4,
+      "openingHours": 8,
+      "visitLengthMin": 60
+    },
+    "result": {
+      "maxVisitorsAtOnce": 60,
+      "slotsPerDay": 8,
+      "visitorsPerDay": 480,
+      "capacityCategory": {
+        "key": "medium",
+        "label": "Medium capacity",
+        "tone": "yellow"
+      }
+    },
+    "createdAt": "2026-12-14T00:00:00.000Z",
+    "personalElement": {
+      "fullName": "Arslan Maratbekov",
+      "studentId": "242610"
+    }
+  }
+]
