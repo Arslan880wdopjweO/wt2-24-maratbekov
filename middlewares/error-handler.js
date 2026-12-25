@@ -4,7 +4,8 @@ function statusName(status) {
 
 export default function errorHandler(err, req, res, next) {
   if (res.headersSent) return next(err);
-  const status = [400, 404, 409].includes(err.status) ? err.status : 500;
+  const codeStatuses = { bad_request: 400, not_found: 404, conflict: 409 };
+  const status = codeStatuses[err.code] || ([400, 404, 409].includes(err.status) ? err.status : 500);
   if (status === 500) console.error(err.stack || err);
   const message = status === 500 ? "Something went wrong. Please try again later." : err.message;
 
@@ -22,7 +23,7 @@ export default function errorHandler(err, req, res, next) {
       errors: err.errors || {},
       message: status === 409 ? message : "",
       isEditing: Boolean(req.item),
-      mediums: res.locals.mediums,
+      mediums: req.app.locals.mediums,
     });
   }
   if (req.path === "/calculator") {

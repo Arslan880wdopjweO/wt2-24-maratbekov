@@ -1,7 +1,7 @@
 <%- include("../partials/header", { pageTitle }) %>
 <section class="page-heading"><p class="eyebrow"><%= isEditing ? "Collection record" : "New collection record" %></p><h1><%= isEditing ? "Edit artwork" : "Add an artwork" %></h1><p class="lead">Add the core details used to identify and organize a work.</p></section>
 <% if (message) { %><div class="notice notice-error" role="alert"><%= message %></div><% } %>
-<form class="record-form" action="<%= isEditing ? `/artworks/${artwork.id}` : "/artworks" %>" method="post" novalidate>
+<form class="record-form" action="<%= isEditing ? `/artworks/${artwork.id}` : "/artworks" %>" method="post">
   <div class="form-grid">
     <div class="field field-wide"><label for="title">Title <span>required</span></label><input id="title" name="title" type="text" required minlength="2" maxlength="200" value="<%= artwork.title || "" %>" aria-describedby="title-error"><% if (errors.title) { %><p class="field-error" id="title-error"><%= errors.title.join("; ") %></p><% } %></div>
     <div class="field"><label for="artist">Artist <span>required</span></label><input id="artist" name="artist" type="text" required minlength="2" maxlength="120" value="<%= artwork.artist || "" %>" aria-describedby="artist-error"><% if (errors.artist) { %><p class="field-error" id="artist-error"><%= errors.artist.join("; ") %></p><% } %></div>

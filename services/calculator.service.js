@@ -5,7 +5,7 @@ export function calculateCapacity(raw) {
   const validation = validateInput(raw);
   if (!validation.ok) {
     throw Object.assign(new Error("Please enter valid calculator values."), {
-      status: 400,
+      code: "bad_request",
       errors: Object.fromEntries(Object.entries(validation.errors).map(([field, message]) => [field, [message]])),
       values: validation.rawValues,
     });

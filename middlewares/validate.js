@@ -47,11 +47,16 @@ export function validate(schema) {
         if (rule.type === "enum" && !rule.values.includes(value)) {
           fieldErrors.push(`must be one of: ${rule.values.join(", ")}`);
         }
-        if (typeof value === "string") {
+        if (rule.type === "date") {
+          const timestamp = Date.parse(value);
+          const minimum = rule.min === undefined ? undefined : Date.parse(rule.min);
+          const maximum = rule.max === undefined ? undefined : Date.parse(rule.max);
+          if (minimum !== undefined && timestamp < minimum) fieldErrors.push(`must be on or after ${rule.min}`);
+          if (maximum !== undefined && timestamp > maximum) fieldErrors.push(`must be on or before ${rule.max}`);
+        } else if (typeof value === "string") {
           if (rule.min !== undefined && value.length < rule.min) fieldErrors.push(`must be at least ${rule.min} characters`);
           if (rule.max !== undefined && value.length > rule.max) fieldErrors.push(`must be at most ${rule.max} characters`);
-        }
-        if (typeof value === "number") {
+        } else if (typeof value === "number") {
           if (rule.min !== undefined && value < rule.min) fieldErrors.push(`must be at least ${rule.min}`);
           if (rule.max !== undefined && value > rule.max) fieldErrors.push(`must be at most ${rule.max}`);
         }

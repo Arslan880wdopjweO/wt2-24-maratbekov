@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import request from "supertest";
+import validate from "../middlewares/validate.js";
 
 const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), "artwork-app-test-"));
 const testDataFile = path.join(temporaryDirectory, "artworks.json");
@@ -23,6 +24,12 @@ const validArtwork = {
 after(async () => {
   await rm(temporaryDirectory, { recursive: true, force: true });
   delete process.env.ARTWORKS_DATA_FILE;
+});
+
+test("GET / renders the Express home page", async () => {
+  const response = await request(app).get("/").expect(200).expect("Content-Type", /html/);
+  assert.match(response.text, /Art, seen/);
+  assert.match(response.text, /Arslan Maratbekov/);
 });
 
 test("GET /api/artworks returns the seeded collection", async () => {
@@ -65,9 +72,10 @@ test("invalid calculator input returns JSON 400", async () => {
 });
 
 test("the shared validator collects all required field errors", async () => {
-  const response = await request(app).post("/artworks").type("form").send({}).expect(400);
+  const response = await request(app).post("/artworks").type("form").send({ title: "x" }).expect(400);
   for (const field of ["title", "artist", "year", "medium", "dimensions", "onDisplay"]) {
     assert.match(response.text, new RegExp(`id="${field}-error"`));
+  assert.match(response.text, /value="x"/);
   }
 });
 
@@ -108,4 +116,50 @@ test("unknown API paths return JSON while unknown pages render HTML", async () =
   assert.equal(api.body.error, "NotFound");
   const page = await request(app).get("/no-such-page").expect(404).expect("Content-Type", /html/);
   assert.match(page.text, /could not be found/i);
+});
+
+
+test("validator supports number, integer, date bounds, enum, and booleans", () => {
+  const schema = {
+    label: { type: "string", required: true, min: 2, max: 8 },
+    score: { type: "number", required: true, min: 0, max: 10 },
+    year: { type: "integer", required: true, min: 1, max: 5 },
+    date: { type: "date", required: true, min: "2020-01-01", max: "2030-12-31" },
+    medium: { type: "enum", required: true, values: ["Painting", "Drawing"] },
+    onDisplay: { type: "boolean", required: true },
+  };
+  const req = { body: { label: "Work", score: "8.5", year: "3", date: "2025-04-01", medium: "Drawing", onDisplay: "false" } };
+  const res = { locals: {} };
+  let error;
+  validate(schema)(req, res, (nextError) => { error = nextError; });
+  assert.equal(error, undefined);
+  assert.equal(req.validatedBody.score, 8.5);
+  assert.equal(req.validatedBody.year, 3);
+  assert.equal(req.validatedBody.onDisplay, false);
+});
+
+test("validator reports out-of-range dates and invalid field values", () => {
+  const schema = {
+    date: { type: "date", required: true, min: "2020-01-01" },
+    medium: { type: "enum", required: true, values: ["Painting"] },
+  };
+  const req = { body: { date: "2019-12-31", medium: "Metal" } };
+  const res = { locals: {} };
+  let error;
+  validate(schema)(req, res, (nextError) => { error = nextError; });
+  assert.equal(error.status, 400);
+  assert.ok(error.errors.date);
+  assert.ok(error.errors.medium);
+});
+
+test("unexpected repository failures return a generic 500 API message", async () => {
+  const original = await readFile(testDataFile, "utf8");
+  await writeFile(testDataFile, "not valid JSON", "utf8");
+  try {
+    const response = await request(app).get("/api/artworks").expect(500);
+    assert.equal(response.body.message, "Something went wrong. Please try again later.");
+    assert.doesNotMatch(response.body.message, /JSON|SyntaxError/);
+  } finally {
+    await writeFile(testDataFile, original, "utf8");
+  }
 });

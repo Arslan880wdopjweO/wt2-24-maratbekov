@@ -15,14 +15,11 @@ const app = express();
 const directory = path.dirname(fileURLToPath(import.meta.url));
 app.set("views", path.join(directory, "views"));
 app.set("view engine", "ejs");
+app.locals.personal = personal;
+app.locals.mediums = mediums;
 app.use(express.urlencoded({ extended: false, limit: "20kb" }));
 app.use(express.json({ limit: "20kb" }));
 app.use(express.static(path.join(directory, "public")));
-app.use((req, res, next) => {
-  res.locals.personal = personal;
-  res.locals.mediums = mediums;
-  next();
-});
 app.use(logger);
 app.use("/", pagesRouter);
 app.use("/artworks", itemsRouter);

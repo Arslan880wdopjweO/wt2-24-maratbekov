@@ -21,7 +21,7 @@ export const artworkSchema = Object.freeze({
 });
 
 function badRequest(message, errors) {
-  return Object.assign(new Error(message), { status: 400, errors });
+  return Object.assign(new Error(message), { code: "bad_request", errors });
 }
 
 function duplicateArtwork(title, artist, year, records, excludedId) {
@@ -34,8 +34,8 @@ function duplicateArtwork(title, artist, year, records, excludedId) {
 
 export async function listArtworks(query = {}) {
   const allowedSorts = ["title", "artist", "year", "createdAt"];
-  const sort = query.sort || "title";
-  const order = query.order || "asc";
+  const sort = query.sort === undefined ? "title" : query.sort;
+  const order = query.order === undefined ? "asc" : query.order;
   const errors = {};
   if (!allowedSorts.includes(sort)) errors.sort = [`Sort must be one of: ${allowedSorts.join(", ")}`];
   if (!["asc", "desc"].includes(order)) errors.order = ["Order must be asc or desc"];
@@ -65,7 +65,7 @@ export function getArtwork(id) {
 export async function createArtwork(values) {
   const records = await repository.findAll();
   if (duplicateArtwork(values.title, values.artist, values.year, records)) {
-    throw Object.assign(new Error("An artwork with this title, artist, and year already exists."), { status: 409 });
+    throw Object.assign(new Error("An artwork with this title, artist, and year already exists."), { code: "conflict" });
   }
   const now = new Date().toISOString();
   return repository.create({ id: randomUUID(), ...values, createdAt: now, updatedAt: now });
@@ -74,14 +74,14 @@ export async function createArtwork(values) {
 export async function updateArtwork(id, values) {
   const records = await repository.findAll();
   if (duplicateArtwork(values.title, values.artist, values.year, records, id)) {
-    throw Object.assign(new Error("An artwork with this title, artist, and year already exists."), { status: 409 });
+    throw Object.assign(new Error("An artwork with this title, artist, and year already exists."), { code: "conflict" });
   }
   const updated = await repository.update(id, { ...values, updatedAt: new Date().toISOString() });
-  if (!updated) throw Object.assign(new Error("Artwork not found."), { status: 404 });
+  if (!updated) throw Object.assign(new Error("Artwork not found."), { code: "not_found" });
   return updated;
 }
 
 export async function deleteArtwork(id) {
   const removed = await repository.remove(id);
-  if (!removed) throw Object.assign(new Error("Artwork not found."), { status: 404 });
+  if (!removed) throw Object.assign(new Error("Artwork not found."), { code: "not_found" });
 }
