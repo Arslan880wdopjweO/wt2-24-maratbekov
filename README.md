@@ -1,73 +1,94 @@
-# Variant 24 — Museum and Art Gallery Catalog
+# Assignment 2 — Museum and Art Gallery Catalog
 
-A1 is a small web service built with Node.js' built-in HTTP module. It does not use Express or runtime dependencies. The calculator estimates exhibition hall capacity, complete visit slots, and daily visitor flow, then stores successful calculations in a JSON file.
+An Express 5 and EJS application for Variant 24. The catalog manages artworks and includes the exhibition capacity calculator carried forward from Assignment 1.
 
-## Setup and run
+## Variant and resource
 
-1. Install Node.js 24.x LTS and npm.
-2. Run npm install.
-3. Run npm test and npm start.
-4. Open http://localhost:3000.
+Variant 24 is **Museum and Art Gallery Catalog**. The main resource is `Artwork` with `title`, `artist`, `year`, `medium`, `dimensions`, and `onDisplay`, plus a UUID `id` and `createdAt` / `updatedAt` timestamps. Negative years represent BCE. The variant card does not enumerate medium names or detailed bounds, so the app uses these catalog values: Painting, Sculpture, Photography, Drawing, Print, Textile, and Installation. It validates title (2–200 characters), artist (2–120), year (−4000 through the current year), and dimensions (2–100 characters).
 
-The student name and ID are configured in lib/personal.js. The server reads PORT from the environment and defaults to 3000; copy .env.example to .env only if you want to set a different port. The data directory and history.json are created if missing. The included seed record contains the required personal element, and successful calculations are appended to the JSON history.
+`data/artworks.json` contains nine sample records. The Student Curator Study record includes Arslan Maratbekov as its artist, which supplies the required personal element; the page footer also shows Arslan Maratbekov, student ID 242610, and group SE-2524.
 
-## Variant and calculation
+## Install and run
 
-Variant 24 is Museum and Art Gallery Catalog. The formulas are:
+Use Node.js 20 or later, then run:
 
-- Maximum visitors at once = floor(hall area / area per visitor).
-- Visit slots per day = floor(opening hours × 60 / visit length).
-- Visitors per day = maximum visitors at once × visit slots per day.
+```sh
+npm install
+npm test
+npm start
+```
 
-The schedule includes only complete visit slots and shows times relative to opening; the first slot starts at 00:00. The variant does not specify an actual opening time, so the application does not invent one. The interface displays three capacity bands to provide a readable category: small (up to 25 visitors), medium (26–100), and large (over 100). The variant card does not define category thresholds, so these are presentation choices.
+Open [http://localhost:3000](http://localhost:3000). For automatic restart while editing, run `npm run dev`.
 
-The form and server use the same bounds: hall area 1–10,000 m² in 0.1 m² steps; area per visitor 0.5–100 m² in 0.1 m² steps (default 4); opening hours 0.25–24 in 0.25-hour steps; visit length 15–480 minutes in 1-minute steps.
+The application writes artwork records to `data/artworks.json`. Tests use an isolated temporary JSON file. The earlier Assignment 1 `data/history.json` and calculator implementation are retained. No database is required.
 
-## Project structure
+## MVC structure
 
-- server.js — HTTP server, route table, and request logging.
-- lib/calculator.js — pure calculation function.
-- lib/validate.js — server-side input validation.
-- lib/storage.js — async JSON history and serialized writes.
-- lib/http-utils.js — HTTP and HTML helpers.
-- public/index.html and public/style.css — responsive form.
-- tests/calculator.test.js — node:test calculator tests.
+| Layer | Responsibility | Project files |
+| --- | --- | --- |
+| App and server | Configure Express separately from the listener | `app.js`, `server.js` |
+| Routes | Map URL and method to controllers and middleware | `routes/` |
+| Controllers | Read request data and choose HTML or JSON responses | `controllers/` |
+| Services | Search and sort artworks, enforce uniqueness, validate calculator input | `services/` |
+| Repositories | Read and write JSON using `fs/promises` | `models/` |
+| Middleware | Log, validate, load records, handle missing routes and errors | `middlewares/` |
+| Views and assets | EJS pages, partials, CSS, and browser behavior | `views/`, `public/` |
+| Assignment 1 calculator | Keep the tested calculation as a pure function | `lib/calculator.js` |
 
-## Routes
+Middleware is registered as parsers and static files, request logger, routes, not-found handler, then central error handler. The logger writes method, URL, status, and elapsed milliseconds from `res.on("finish")`. The same `artworkSchema` is passed to both create and update validation. EJS `<%=` escapes artwork data; raw `<%-` is used only to include the header and footer partials.
+
+## Business rule
+
+The catalog rejects a second artwork with the same title, artist, and year, compared without case sensitivity. The service returns a conflict error, and the central handler responds with HTTP 409. This allows works with similar titles from different artists or years while preventing duplicate catalog records.
+
+## HTML routes
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | / | Calculation form |
-| GET | /style.css | Stylesheet |
-| POST | /calculate | form-urlencoded HTML calculation; validation errors return 400, body over 10 KB returns 413 |
-| GET | /api/calculate | Same calculation from query parameters; returns JSON |
-| GET | /api/history?limit=20 | History, limit 1–100, newest first |
-| DELETE | /api/history | Clear history, returns 204 |
-| GET | /api/history.csv | Download history as CSV (bonus route) |
-| GET | /about | Name, student ID, variant, and domain |
-| any | unknown path | 404; /api/* paths return JSON errors |
-| wrong method | known path | 405 with the Allow header |
+| GET | `/` | Home page and navigation |
+| GET | `/artworks` | Collection with `q`, `medium`, `sort`, and `order` |
+| GET | `/artworks/new` | New artwork form |
+| POST | `/artworks` | Validate and create; redirects with 303 |
+| GET | `/artworks/:id` | Artwork detail |
+| GET | `/artworks/:id/edit` | Edit form |
+| POST | `/artworks/:id` | Validate and update; redirects with 303 |
+| POST | `/artworks/:id/delete` | Delete after browser confirmation |
+| GET | `/calculator` | Assignment 1 exhibition capacity calculator |
+| GET | `/about` | Student and variant details |
+| GET | any unknown path | Rendered 404 page |
 
-For the calculator API, pass hallArea, m2PerVisitor, openingHours, and visitLengthMin. Example: /api/calculate?hallArea=240&m2PerVisitor=4&openingHours=8&visitLengthMin=60. You may omit m2PerVisitor to use the default value of 4.
+The list searches title, artist, medium, and dimensions without case sensitivity. It filters by the `medium` enum and sorts by `title`, `artist`, `year`, or `createdAt`. Invalid sort fields, order directions, or medium values return 400. Form submissions retain selected filters.
+
+## JSON API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/artworks` | JSON array; accepts the same search, filter, sort, and order values as the list page |
+| GET | `/api/artworks/:id` | JSON artwork or a 404 error object |
+| GET | `/api/calculate` | Assignment 1 calculator result as JSON |
+
+Calculator query example:
+
+```text
+/api/calculate?hallArea=240&m2PerVisitor=4&openingHours=8&visitLengthMin=60
+```
+
+Successful calculator results report 60 visitors at once, 8 slots, and 480 daily visitors for these values. Invalid calculator input returns 400. API errors use JSON with `error` and `message` fields.
 
 ## Screenshots
 
-The form, result, validation page, and API JSON response were captured from the local application. The Postman collection in postman/Variant-24-A1.postman_collection.json is ready to import; capture the successful API request in Postman and save it as screenshots/postman-api.png before LMS submission.
+Captured from the running Express app:
 
-![Calculation form](screenshots/form.png)
+- Home: ![Home page](screenshots/a2/home.png)
+- Filtered collection: ![Filtered artwork list](screenshots/a2/artworks-filtered.png)
+- Validation errors: ![Artwork form with validation errors](screenshots/a2/artwork-form-error.png)
+- Artwork detail: ![Artwork detail page](screenshots/a2/artwork-detail.png)
+- 404 page: ![Not found page](screenshots/a2/not-found.png)
+- XSS check: ![Escaped script title](screenshots/a2/xss-escaped.png)
+- Calculator: ![Exhibition capacity calculator](screenshots/a2/calculator.png)
 
-![Calculation result](screenshots/result.png)
+The XSS test posts an artwork title of `<script>alert(1)</script>` and requests the detail page. EJS renders the angle brackets as text, so the browser receives `&lt;script&gt;...&lt;/script&gt;` and does not execute it.
 
-![Validation error page](screenshots/validation-400.png)
+## Tests
 
-![API JSON response](screenshots/api-response.png)
-
-## Decisions
-
-The project uses the built-in http module as required by A1, with incoming requests handled by a small route table. The calculator is separate from HTTP and file operations so its formulas can be tested independently. Hall capacity is rounded down to whole visitors and only complete visit slots are counted. A Promise queue serializes history writes so concurrent requests do not overwrite each other. The schedule is relative to opening because the variant does not provide an opening clock time.
-
-## Personal details and AI use
-
-The full name Arslan Maratbekov and student ID 242610 are configured in lib/personal.js. They appear in every HTML footer, on /about, and in the seed history record. The AI-assisted implementation is disclosed in AI_USAGE.md; review every part and make changes you can explain during the defense.
-
-Before LMS submission, follow the course workflow: use branch a1, make at least six meaningful commits on different days, open a pull request in the course repository, add tag a1-final, and create a ZIP without node_modules. Those steps require your GitHub repository and LMS access.
+Run `npm test`. The suite includes the eight existing Assignment 1 calculator tests and nineteen Assignment 2 Supertest tests covering JSON listing and filters, bad sort values, missing records, calculator success and error responses, aggregated validation errors, duplicate conflict behavior, create/update/delete persistence, XSS escaping, and HTML/API 404 responses.

@@ -52,3 +52,42 @@ The variant does not provide the actual opening clock time, so the displayed sch
 - Add a category filter to `/api/history` after reading the query string, and keep the default limit behavior.
 
 Explain the reason for each change, run `node --test`, and make one request in Postman or the browser to confirm the route still works.
+
+# A2 Defense Notes — Express MVC
+
+## Invalid create form walkthrough
+
+1. The browser submits `POST /artworks` with URL-encoded fields. `express.urlencoded()` parses the body before routes run.
+2. `logger.js` starts timing and registers a `finish` listener. It logs the final HTTP status and duration after the response completes.
+3. `routes/items.routes.js` matches `POST /artworks` and invokes `validate(artworkSchema)` before the controller.
+4. `middlewares/validate.js` checks every field against the same schema used by update. It gathers all field errors, keeps submitted values in `res.locals`, and calls `next(err)` with a 400 error.
+5. Express skips regular middleware and routes and calls `error-handler.js`. The handler sees a page request, renders `views/artworks/form.ejs` with every error and the entered values, and returns 400.
+6. On valid input, the controller calls `artworks.service.js`. The service checks the title + artist + year uniqueness rule, then asks the repository to write the new record. A duplicate produces 409.
+7. The repository is the only layer that reads or writes the artwork JSON file. A successful create returns 303 to the new detail page (Post/Redirect/Get).
+
+## Layer map
+
+- **Model/repository:** `models/artworks.repository.js` owns JSON persistence.
+- **View:** EJS templates in `views/` render HTML. `<%=` escapes values; `<%-` only includes partials.
+- **Controller:** `controllers/artworks.controller.js` handles `req` and `res`, then calls the service. The list and detail actions send either `res.render()` or `res.json()` depending on whether the route is HTML or API.
+- **Service:** `services/artworks.service.js` contains search, filter, sort, and uniqueness rules without using `req` or `res`.
+- **Router:** `routes/` groups paths and methods and attaches middleware.
+
+## Short theory answers
+
+- Middleware is a function in the request/response chain. `next()` passes control to the next matching middleware; `next(err)` skips normal middleware and enters error handling. If neither is called and no response is sent, the request stays open.
+- The error handler has four parameters so Express recognizes it as error middleware. It is registered after routes so errors from routes and earlier middleware can reach it.
+- `req.params` contains path segments such as `:id`; `req.query` contains URL search values such as `?q=vermeer`; `req.body` contains parsed form fields.
+- `res.render()` returns an EJS-rendered page, `res.json()` serializes JSON, `res.redirect()` sends a redirect, and `res.send()` sends a general response body.
+- A successful form POST returns 303 and the browser then performs a GET. This prevents resubmitting the same POST when the page is refreshed.
+- EJS `<%=` escapes HTML special characters. `<%-` inserts raw markup and is restricted here to trusted partial includes.
+- `app.js` can be imported by Supertest without binding a port. `server.js` is the small entry point that calls `listen()`.
+
+## Live-change practice
+
+- Add an artwork field by updating the resource schema, EJS form, details view, seed, and tests.
+- Add another list filter by validating it in the service and preserving it in the list form.
+- Add a response header middleware after the logger and before routes, then include the same request ID in the finish log.
+- Trigger a duplicate title/artist/year submission to show the 409 conflict response.
+
+The `npm test` suite verifies the original calculator and the A2 API, validator, CRUD, error handling, and XSS behavior. Review the code and practice explaining each layer before the defense.
