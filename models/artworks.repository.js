@@ -8,16 +8,27 @@ const dataFile = process.env.ARTWORKS_DATA_FILE
 
 let writeQueue = Promise.resolve();
 
-async function readAll() {
-  await writeQueue;
+async function readCurrent() {
   const contents = await readFile(dataFile, "utf8");
   return JSON.parse(contents);
 }
 
-function persist(records) {
-  const write = writeQueue.then(() => writeFile(dataFile, `${JSON.stringify(records, null, 2)}\n`, "utf8"));
-  writeQueue = write.catch(() => {});
-  return write;
+async function readAll() {
+  await writeQueue;
+  return readCurrent();
+}
+
+function mutateRecords(change) {
+  const operation = writeQueue.then(async () => {
+    const records = await readCurrent();
+    const { result, shouldWrite = true } = change(records);
+    if (shouldWrite) {
+      await writeFile(dataFile, `${JSON.stringify(records, null, 2)}\n`, "utf8");
+    }
+    return result;
+  });
+  writeQueue = operation.catch(() => {});
+  return operation;
 }
 
 export async function findAll() {
@@ -29,26 +40,27 @@ export async function findById(id) {
   return records.find((artwork) => artwork.id === id) ?? null;
 }
 
-export async function create(artwork) {
-  const records = await readAll();
-  records.push(artwork);
-  await persist(records);
-  return artwork;
+export function create(artwork) {
+  return mutateRecords((records) => {
+    records.push(artwork);
+    return { result: artwork };
+  });
 }
 
-export async function update(id, changes) {
-  const records = await readAll();
-  const index = records.findIndex((artwork) => artwork.id === id);
-  if (index < 0) return null;
-  records[index] = { ...records[index], ...changes };
-  await persist(records);
-  return records[index];
+export function update(id, changes) {
+  return mutateRecords((records) => {
+    const index = records.findIndex((artwork) => artwork.id === id);
+    if (index < 0) return { result: null, shouldWrite: false };
+    records[index] = { ...records[index], ...changes };
+    return { result: records[index] };
+  });
 }
 
-export async function remove(id) {
-  const records = await readAll();
-  const next = records.filter((artwork) => artwork.id !== id);
-  if (next.length === records.length) return false;
-  await persist(next);
-  return true;
+export function remove(id) {
+  return mutateRecords((records) => {
+    const index = records.findIndex((artwork) => artwork.id === id);
+    if (index < 0) return { result: false, shouldWrite: false };
+    records.splice(index, 1);
+    return { result: true };
+  });
 }

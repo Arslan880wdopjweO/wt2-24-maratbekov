@@ -163,3 +163,42 @@ test("unexpected repository failures return a generic 500 API message", async ()
     await writeFile(testDataFile, original, "utf8");
   }
 });
+
+test("concurrent duplicate submissions still allow only one artwork", async () => {
+  const payload = { ...validArtwork, title: "Concurrent Unique Study", artist: "Concurrency Test", year: "2024" };
+  const results = await Promise.all([
+    request(app).post("/artworks").type("form").send(payload),
+    request(app).post("/artworks").type("form").send(payload),
+  ]);
+  assert.deepEqual(results.map((response) => response.status).sort(), [303, 409]);
+  const created = results.find((response) => response.status === 303);
+  const id = created.headers.location.split("/")[2].split("?")[0];
+  await request(app).post(`/artworks/${id}/delete`).expect(303);
+});
+
+test("about, new, and edit pages render the correct personal and record data", async () => {
+  const about = await request(app).get("/about").expect(200);
+  assert.match(about.text, /Variant 24/);
+  assert.match(about.text, /242610/);
+  const blankForm = await request(app).get("/artworks/new").expect(200);
+  assert.match(blankForm.text, /name="title"/);
+  const editForm = await request(app).get("/artworks/7e10ea1e-48ed-4c35-b748-f3b13206f879/edit").expect(200);
+  assert.match(editForm.text, /value="Girl with a Pearl Earring"/);
+});
+
+test("HTML list keeps selected search and sort controls", async () => {
+  const response = await request(app).get("/artworks?q=the&medium=Painting&sort=year&order=desc").expect(200);
+  assert.match(response.text, /name="q" type="search" value="the"/);
+  assert.match(response.text, /value="Painting" selected/);
+  assert.match(response.text, /value="year" selected/);
+  assert.match(response.text, /value="desc" selected/);
+});
+
+test("calculator page renders its form and returns HTML validation errors", async () => {
+  const blank = await request(app).get("/calculator").expect(200);
+  assert.match(blank.text, /Exhibition capacity/);
+  assert.match(blank.text, /name="hallArea"/);
+  const invalid = await request(app).get("/calculator?hallArea=0&openingHours=8&visitLengthMin=60").expect(400);
+  assert.match(invalid.text, /Hall area must be between/);
+  assert.match(invalid.text, /name="hallArea"/);
+});

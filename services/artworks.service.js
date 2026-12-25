@@ -11,6 +11,14 @@ export const mediums = Object.freeze([
   "Installation",
 ]);
 
+let businessRuleQueue = Promise.resolve();
+
+function serializeBusinessRule(operation) {
+  const result = businessRuleQueue.then(operation);
+  businessRuleQueue = result.catch(() => {});
+  return result;
+}
+
 export const artworkSchema = Object.freeze({
   title: { type: "string", required: true, min: 2, max: 200 },
   artist: { type: "string", required: true, min: 2, max: 120 },
@@ -62,23 +70,27 @@ export function getArtwork(id) {
   return repository.findById(id);
 }
 
-export async function createArtwork(values) {
-  const records = await repository.findAll();
-  if (duplicateArtwork(values.title, values.artist, values.year, records)) {
-    throw Object.assign(new Error("An artwork with this title, artist, and year already exists."), { code: "conflict" });
-  }
-  const now = new Date().toISOString();
-  return repository.create({ id: randomUUID(), ...values, createdAt: now, updatedAt: now });
+export function createArtwork(values) {
+  return serializeBusinessRule(async () => {
+    const records = await repository.findAll();
+    if (duplicateArtwork(values.title, values.artist, values.year, records)) {
+      throw Object.assign(new Error("An artwork with this title, artist, and year already exists."), { code: "conflict" });
+    }
+    const now = new Date().toISOString();
+    return repository.create({ id: randomUUID(), ...values, createdAt: now, updatedAt: now });
+  });
 }
 
-export async function updateArtwork(id, values) {
-  const records = await repository.findAll();
-  if (duplicateArtwork(values.title, values.artist, values.year, records, id)) {
-    throw Object.assign(new Error("An artwork with this title, artist, and year already exists."), { code: "conflict" });
-  }
-  const updated = await repository.update(id, { ...values, updatedAt: new Date().toISOString() });
-  if (!updated) throw Object.assign(new Error("Artwork not found."), { code: "not_found" });
-  return updated;
+export function updateArtwork(id, values) {
+  return serializeBusinessRule(async () => {
+    const records = await repository.findAll();
+    if (duplicateArtwork(values.title, values.artist, values.year, records, id)) {
+      throw Object.assign(new Error("An artwork with this title, artist, and year already exists."), { code: "conflict" });
+    }
+    const updated = await repository.update(id, { ...values, updatedAt: new Date().toISOString() });
+    if (!updated) throw Object.assign(new Error("Artwork not found."), { code: "not_found" });
+    return updated;
+  });
 }
 
 export async function deleteArtwork(id) {
