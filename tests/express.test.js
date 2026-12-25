@@ -1,0 +1,111 @@
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import request from "supertest";
+
+const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), "artwork-app-test-"));
+const testDataFile = path.join(temporaryDirectory, "artworks.json");
+const seed = await readFile(new URL("../data/artworks.json", import.meta.url), "utf8");
+await writeFile(testDataFile, seed, "utf8");
+process.env.ARTWORKS_DATA_FILE = testDataFile;
+const { default: app } = await import("../app.js");
+const validArtwork = {
+  title: "Test Gallery Study",
+  artist: "Test Artist",
+  year: "2020",
+  medium: "Drawing",
+  dimensions: "20 × 30 cm",
+  onDisplay: "false",
+};
+
+after(async () => {
+  await rm(temporaryDirectory, { recursive: true, force: true });
+  delete process.env.ARTWORKS_DATA_FILE;
+});
+
+test("GET /api/artworks returns the seeded collection", async () => {
+  const response = await request(app).get("/api/artworks").expect(200).expect("Content-Type", /json/);
+  assert.equal(response.body.length, 9);
+  assert.ok(response.body.some((artwork) => artwork.id === "7e10ea1e-48ed-4c35-b748-f3b13206f879"));
+});
+
+test("list search, medium filter, and sort share the page query rules", async () => {
+  const response = await request(app).get("/api/artworks?q=the&medium=Painting&sort=year&order=desc").expect(200);
+  assert.ok(response.body.length >= 1);
+  assert.ok(response.body.every((artwork) => artwork.medium === "Painting"));
+  assert.deepEqual(response.body.map((artwork) => artwork.year), [...response.body.map((artwork) => artwork.year)].sort((a, b) => b - a));
+});
+
+test("invalid sort options return a JSON 400", async () => {
+  const response = await request(app).get("/api/artworks?sort=unknown&order=sideways").expect(400);
+  assert.equal(response.body.error, "BadRequest");
+  assert.ok(response.body.errors.sort);
+  assert.ok(response.body.errors.order);
+});
+
+test("an unknown artwork returns the documented JSON 404", async () => {
+  const response = await request(app).get("/api/artworks/no-such-artwork").expect(404);
+  assert.equal(response.body.error, "NotFound");
+  assert.match(response.body.message, /not found/i);
+});
+
+test("calculator API preserves the Assignment 1 calculation", async () => {
+  const response = await request(app).get("/api/calculate?hallArea=240&m2PerVisitor=4&openingHours=8&visitLengthMin=60").expect(200);
+  assert.equal(response.body.maxVisitorsAtOnce, 60);
+  assert.equal(response.body.slotsPerDay, 8);
+  assert.equal(response.body.visitorsPerDay, 480);
+});
+
+test("invalid calculator input returns JSON 400", async () => {
+  const response = await request(app).get("/api/calculate?hallArea=0&openingHours=8&visitLengthMin=60").expect(400);
+  assert.equal(response.body.error, "BadRequest");
+  assert.ok(response.body.errors.hallArea);
+});
+
+test("the shared validator collects all required field errors", async () => {
+  const response = await request(app).post("/artworks").type("form").send({}).expect(400);
+  for (const field of ["title", "artist", "year", "medium", "dimensions", "onDisplay"]) {
+    assert.match(response.text, new RegExp(`id="${field}-error"`));
+  }
+});
+
+test("duplicate title, artist, and year returns 409 Conflict", async () => {
+  const response = await request(app).post("/artworks").type("form").send({
+    title: "Girl with a Pearl Earring", artist: "Johannes Vermeer", year: "1665",
+    medium: "Painting", dimensions: "44.5 × 39 cm", onDisplay: "true",
+  }).expect(409);
+  assert.match(response.text, /already exists/i);
+});
+
+test("HTML create, update, and delete use PRG and persist JSON data", async () => {
+  const created = await request(app).post("/artworks").type("form").send(validArtwork).expect(303);
+  const location = created.headers.location;
+  const detail = await request(app).get(location).expect(200);
+  assert.match(detail.text, /Test Gallery Study/);
+  const id = location.split("/")[2].split("?")[0];
+  const update = await request(app).post(`/artworks/${id}`).type("form").send({ ...validArtwork, title: "Updated Gallery Study" }).expect(303);
+  assert.match(update.headers.location, /msg=updated/);
+  const apiRecord = await request(app).get(`/api/artworks/${id}`).expect(200);
+  assert.equal(apiRecord.body.title, "Updated Gallery Study");
+  await request(app).post(`/artworks/${id}/delete`).expect(303);
+  await request(app).get(`/api/artworks/${id}`).expect(404);
+});
+
+test("EJS escapes a script title in the detail page", async () => {
+  const created = await request(app).post("/artworks").type("form").send({ ...validArtwork, title: "<script>alert(1)</script>" }).expect(303);
+  const location = created.headers.location;
+  const detail = await request(app).get(location).expect(200);
+  assert.match(detail.text, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(detail.text, /<script>alert\(1\)<\/script>/);
+  const id = location.split("/")[2].split("?")[0];
+  await request(app).post(`/artworks/${id}/delete`).expect(303);
+});
+
+test("unknown API paths return JSON while unknown pages render HTML", async () => {
+  const api = await request(app).get("/api/no-such-route").expect(404).expect("Content-Type", /json/);
+  assert.equal(api.body.error, "NotFound");
+  const page = await request(app).get("/no-such-page").expect(404).expect("Content-Type", /html/);
+  assert.match(page.text, /could not be found/i);
+});
