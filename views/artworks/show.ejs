@@ -1,0 +1,11 @@
+<%- include("../partials/header", { pageTitle }) %>
+<p class="eyebrow"><a class="back-link" href="/artworks">← Collection</a> / Artwork record</p>
+<% if (message === "created") { %><div class="notice" role="status">Artwork added to the collection.</div><% } %>
+<% if (message === "updated") { %><div class="notice" role="status">Artwork details updated.</div><% } %>
+<section class="detail-layout">
+  <div class="detail-art visual-<%= artwork.medium.toLowerCase() %>"><span class="medium-label"><%= artwork.medium %></span><span class="detail-monogram"><%= artwork.title.slice(0, 1) %></span><span class="visual-line"></span></div>
+  <div class="detail-copy"><p class="eyebrow">Collection item</p><h1><%= artwork.title %></h1><p class="artist-name">by <%= artwork.artist %></p><dl class="detail-list"><div><dt>Year</dt><dd><%= artwork.year < 0 ? `${Math.abs(artwork.year)} BCE` : artwork.year %></dd></div><div><dt>Medium</dt><dd><%= artwork.medium %></dd></div><div><dt>Dimensions</dt><dd><%= artwork.dimensions %></dd></div><div><dt>Display status</dt><dd><span class="status-pill <%= artwork.onDisplay ? "status-on" : "status-off" %>"><%= artwork.onDisplay ? "On display" : "In storage" %></span></dd></div><div><dt>Record ID</dt><dd class="id-value"><%= artwork.id %></dd></div><div><dt>Last updated</dt><dd><%= new Date(artwork.updatedAt).toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric" }) %></dd></div></dl>
+    <div class="detail-actions"><a class="button button-dark" href="/artworks/<%= artwork.id %>/edit">Edit artwork</a><form action="/artworks/<%= artwork.id %>/delete" method="post" data-confirm="Remove this artwork from the collection?"><button class="button button-danger" type="submit">Delete</button></form></div>
+  </div>
+</section>
+<%- include("../partials/footer") %>

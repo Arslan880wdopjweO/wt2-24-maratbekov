@@ -1,0 +1,3 @@
+<%- include("partials/header", { pageTitle }) %>
+<section class="error-state"><p class="eyebrow">Error <%= status %></p><h1><%= status === 404 ? "We couldn't find that page." : "The request needs attention." %></h1><p class="lead"><%= message %></p><% if (errors && Object.keys(errors).length) { %><ul class="error-list"><% Object.entries(errors).forEach(([field, messages]) => { %><li><strong><%= field %>:</strong> <%= messages.join("; ") %></li><% }); %></ul><% } %><a class="button button-dark" href="/">Back to home</a></section>
+<%- include("partials/footer") %>

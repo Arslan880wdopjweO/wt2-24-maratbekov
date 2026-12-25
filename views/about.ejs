@@ -1,0 +1,8 @@
+<%- include("partials/header", { pageTitle }) %>
+<section class="page-heading"><p class="eyebrow">The project</p><h1>About the catalog</h1><p class="lead">A server-rendered collection app for a museum and art gallery.</p></section>
+<section class="about-grid">
+  <div class="about-card"><span class="feature-number">Domain</span><h2><%= domain %></h2><p>Variant <%= variant %> follows artworks across a collection and records whether each work is currently on display.</p></div>
+  <div class="about-card"><span class="feature-number">Student</span><h2><%= personal.fullName %></h2><p>Student ID <%= personal.studentId %><br>Group SE-2524</p></div>
+</section>
+<section class="note-panel"><h2>Built to keep its layers clear</h2><p>Express routes connect the page and API requests to controllers. Services apply catalog rules, and the repository stores records in a JSON file. The original exhibition capacity calculator remains available as a separate feature.</p></section>
+<%- include("partials/footer") %>
