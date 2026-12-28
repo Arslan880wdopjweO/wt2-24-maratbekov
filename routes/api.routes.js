@@ -1,8 +1,21 @@
 import { Router } from "express";
-import * as controller from "../controllers/artworks.controller.js";
+import * as controller from "../controllers/artworks.api.controller.js";
 import loadItem from "../middlewares/load-item.js";
+import validate from "../middlewares/validate.js";
+import validateUuid from "../middlewares/validate-uuid.js";
+import { artworkSchema } from "../services/artworks.service.js";
 
 const router = Router();
-router.get("/artworks", controller.listArtworks);
-router.get("/artworks/:id", loadItem, controller.showArtwork);
+router.get("/artworks", controller.list);
+router.post("/artworks", validate(artworkSchema), controller.create);
+router.get("/artworks/:id", validateUuid(), loadItem, controller.detail);
+router.put("/artworks/:id", validateUuid(), validate(artworkSchema), controller.update);
+router.delete("/artworks/:id", validateUuid(), controller.remove);
+router.get("/artworks/:id/exhibitions", validateUuid(), loadItem, controller.exhibitions);
+router.post("/artworks/:id/exhibitions", validateUuid(), loadItem, validate(controller.artworkApiSchema), controller.addExhibition);
+router.post("/exhibitions", validate(controller.exhibitionSchema), controller.createExhibition);
+router.get("/exhibitions/:id", validateUuid(), controller.exhibitionDetail);
+router.get("/reports/:name", controller.report);
+router.get("/external/artworks", controller.externalSearch);
+router.get("/external/artworks/:id", controller.externalDetail);
 export default router;
