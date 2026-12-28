@@ -1,0 +1,127 @@
+{
+  "info": {
+    "name": "Variant 24 — A3 PostgreSQL and API",
+    "description": "CRUD, pagination, nested exhibition associations, SQL reports, Art Institute integration, and negative responses. Select the accompanying A3 Local environment before running.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Artwork API",
+      "item": [
+        {
+          "name": "List artworks (paginated)",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/artworks?page=1&limit=5&sort=title&order=asc" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 200', () => pm.response.to.have.status(200));", "const body = pm.response.json();", "pm.test('returns data and pagination metadata', () => { pm.expect(body.data).to.be.an('array'); pm.expect(body.meta).to.include.all.keys('page', 'limit', 'total'); });"] } }]
+        },
+        {
+          "name": "Create artwork (save artworkId)",
+          "event": [{ "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["const unique = pm.variables.replaceIn('{{$guid}}');", "pm.collectionVariables.set('uniqueTitle', `Postman ${unique}`);", "pm.collectionVariables.set('updatedTitle', `Postman revised ${unique}`);", "pm.collectionVariables.set('uniqueArtist', `Postman artist ${unique.slice(0, 8)}`);"] } }, { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 201', () => pm.response.to.have.status(201));", "const body = pm.response.json();", "pm.test('returns artwork row and Location', () => { pm.expect(body).to.have.property('id'); pm.expect(body).to.have.property('artist'); pm.expect(body).to.have.property('createdAt'); pm.expect(pm.response.headers.get('Location')).to.include(body.id); });", "pm.collectionVariables.set('artworkId', body.id);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"{{uniqueTitle}}\",\n  \"artist\": \"{{uniqueArtist}}\",\n  \"year\": 2024,\n  \"medium\": \"Drawing\",\n  \"dimensions\": \"20 × 30 cm\",\n  \"onDisplay\": false\n}" }, "url": "{{baseUrl}}/api/artworks" }
+        },
+        {
+          "name": "Read joined artwork detail",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/artworks/{{artworkId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 200', () => pm.response.to.have.status(200));", "const body = pm.response.json();", "pm.test('detail includes artist and joined exhibitions', () => { pm.expect(body.artist).to.be.a('string'); pm.expect(body.exhibitions).to.be.an('array'); });"] } }]
+        },
+        {
+          "name": "Replace artwork",
+          "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"{{updatedTitle}}\",\n  \"artist\": \"{{uniqueArtist}}\",\n  \"year\": 2024,\n  \"medium\": \"Drawing\",\n  \"dimensions\": \"21 × 31 cm\",\n  \"onDisplay\": true\n}" }, "url": "{{baseUrl}}/api/artworks/{{artworkId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 200', () => pm.response.to.have.status(200));", "pm.test('returns the updated row', () => pm.expect(pm.response.json().title).to.eql(pm.collectionVariables.get('updatedTitle')));"] } }]
+        },
+        {
+          "name": "List nested exhibitions (array)",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/artworks/{{artworkId}}/exhibitions" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 200', () => pm.response.to.have.status(200));", "pm.test('child route returns an array', () => pm.expect(pm.response.json()).to.be.an('array'));"] } }]
+        },
+        {
+          "name": "Create exhibition and save exhibitionId",
+          "event": [{ "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set('exhibitionTitle', `Postman exhibition ${pm.variables.replaceIn('{{$guid}}')}`);"] } }, { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 201', () => pm.response.to.have.status(201));", "const body = pm.response.json();", "pm.test('returns exhibition row with artwork array', () => { pm.expect(body).to.have.property('id'); pm.expect(body.artworks).to.be.an('array'); });", "pm.collectionVariables.set('exhibitionId', body.id);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"{{exhibitionTitle}}\",\n  \"venue\": \"Postman Gallery\",\n  \"startDate\": \"2027-01-01\",\n  \"endDate\": \"2027-02-01\",\n  \"artworkIds\": []\n}" }, "url": "{{baseUrl}}/api/exhibitions" }
+        },
+        {
+          "name": "Create nested artwork-exhibition association",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"exhibitionId\": \"{{exhibitionId}}\",\n  \"position\": 1\n}" }, "url": "{{baseUrl}}/api/artworks/{{artworkId}}/exhibitions" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 201', () => pm.response.to.have.status(201));", "pm.test('returns association and exhibition IDs', () => { const body = pm.response.json(); pm.expect(body).to.have.property('associationId'); pm.expect(body.id).to.eql(pm.collectionVariables.get('exhibitionId')); });"] } }]
+        },
+        {
+          "name": "Read exhibition and its artworks",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/exhibitions/{{exhibitionId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 200', () => pm.response.to.have.status(200));", "pm.test('exhibition includes artwork child', () => pm.expect(pm.response.json().artworks).to.have.length(1));"] } }]
+        },
+        {
+          "name": "Delete referenced artwork (409 expected)",
+          "request": { "method": "DELETE", "header": [], "url": "{{baseUrl}}/api/artworks/{{artworkId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('referenced artwork cannot be deleted', () => pm.response.to.have.status(409));", "pm.test('conflict has JSON error shape', () => pm.expect(pm.response.json()).to.have.property('error', 'Conflict'));"] } }]
+        },
+        {
+          "name": "Create unreferenced delete target",
+          "event": [{ "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["const unique = pm.variables.replaceIn('{{$guid}}'); pm.collectionVariables.set('deleteTitle', `Delete ${unique}`); pm.collectionVariables.set('deleteArtist', `Delete artist ${unique.slice(0, 8)}`);"] } }, { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('deleteArtworkId', pm.response.json().id);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"{{deleteTitle}}\",\n  \"artist\": \"{{deleteArtist}}\",\n  \"year\": 2024,\n  \"medium\": \"Drawing\",\n  \"dimensions\": \"20 × 30 cm\",\n  \"onDisplay\": false\n}" }, "url": "{{baseUrl}}/api/artworks" }
+        },
+        {
+          "name": "Delete artwork (204 expected)",
+          "request": { "method": "DELETE", "header": [], "url": "{{baseUrl}}/api/artworks/{{deleteArtworkId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 204 with no content', () => { pm.response.to.have.status(204); pm.expect(pm.response.text()).to.eql(''); });"] } }]
+        },
+        {
+          "name": "Report: exhibition artwork counts",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/reports/exhibition-artwork-counts" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 200', () => pm.response.to.have.status(200));", "pm.test('report returns aggregate data array', () => pm.expect(pm.response.json().data).to.be.an('array'));"] } }]
+        },
+        {
+          "name": "Report: artwork counts by medium",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/reports/artwork-counts-by-medium" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 200', () => pm.response.to.have.status(200));", "pm.test('each row contains medium and count', () => pm.expect(pm.response.json().data[0]).to.have.all.keys('medium', 'artworkCount'));"] } }]
+        },
+        {
+          "name": "Search Art Institute collection (save externalArtworkId)",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/external/artworks?q=Hokusai" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 200', () => pm.response.to.have.status(200));", "const results = pm.response.json().data;", "pm.test('returns no more than ten cleaned records', () => { pm.expect(results).to.be.an('array'); pm.expect(results.length).to.be.at.most(10); });", "if (results.length) pm.collectionVariables.set('externalArtworkId', results[0].id);"] } }]
+        },
+        {
+          "name": "Read external artwork by ID",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/external/artworks/{{externalArtworkId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 200', () => pm.response.to.have.status(200));", "pm.test('response is cleaned and has computed yearLabel', () => { const body = pm.response.json(); pm.expect(body).to.have.property('title'); pm.expect(body).to.have.property('yearLabel'); pm.expect(Object.keys(body).length).to.be.at.most(10); });"] } }]
+        }
+      ]
+    },
+    {
+      "name": "Negative cases",
+      "item": [
+        {
+          "name": "Validation error (400)",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"x\"\n}" }, "url": "{{baseUrl}}/api/artworks" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 400', () => pm.response.to.have.status(400));", "pm.test('validation errors are returned by field', () => pm.expect(pm.response.json().errors).to.have.property('artist'));"] } }]
+        },
+        {
+          "name": "Malformed UUID (400)",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/artworks/not-a-uuid" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 400', () => pm.response.to.have.status(400));", "pm.test('returns JSON error shape', () => pm.expect(pm.response.json()).to.have.property('error', 'BadRequest'));"] } }]
+        },
+        {
+          "name": "Valid but missing UUID (404)",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/artworks/{{missingId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 404', () => pm.response.to.have.status(404));", "pm.test('returns not found JSON', () => pm.expect(pm.response.json()).to.have.property('error', 'NotFound'));"] } }]
+        },
+        {
+          "name": "Duplicate seeded artwork (409)",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Girl with a Pearl Earring\",\n  \"artist\": \"Johannes Vermeer\",\n  \"year\": 1665,\n  \"medium\": \"Painting\",\n  \"dimensions\": \"44.5 × 39 cm\",\n  \"onDisplay\": true\n}" }, "url": "{{baseUrl}}/api/artworks" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 409', () => pm.response.to.have.status(409));", "pm.test('database details are not exposed', () => { const text = pm.response.text(); pm.expect(text).to.include('Conflict'); pm.expect(text).not.to.match(/23505|constraint|postgres/i); });"] } }]
+        },
+        {
+          "name": "Invalid pagination limit (400)",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/artworks?limit=51" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status is 400', () => pm.response.to.have.status(400));", "pm.test('limit error is present', () => pm.expect(pm.response.json().errors).to.have.property('limit'));"] } }]
+        },
+        {
+          "name": "External upstream failure (502/504; temporarily configure invalid ART_INSTITUTE_API_BASE_URL)",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/external/artworks?q=upstream-check" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('upstream failure is mapped to 502 or 504', () => pm.expect(pm.response.code).to.be.oneOf([502, 504]));", "pm.test('upstream details are hidden', () => pm.expect(pm.response.json()).to.have.property('error'));"] } }]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "missingId", "value": "00000000-0000-4000-8000-000000000099" }
+  ]
+}
