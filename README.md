@@ -1,94 +1,139 @@
-# Assignment 2 — Museum and Art Gallery Catalog
+# Assignment 3 — PostgreSQL and API Integration
 
-An Express 5 and EJS application for Variant 24. The catalog manages artworks and includes the exhibition capacity calculator carried forward from Assignment 1.
+Variant 24 is a **Museum and Art Gallery Catalog**. This branch keeps the A1 exhibition-capacity calculator and the A2 Express/EJS pages, and replaces the artwork JSON repository with PostgreSQL. The relational model includes artists, artworks, exhibitions, and an exhibition-artwork join table.
 
-## Variant and resource
+## Run from a clean clone
 
-Variant 24 is **Museum and Art Gallery Catalog**. The main resource is `Artwork` with `title`, `artist`, `year`, `medium`, `dimensions`, and `onDisplay`, plus a UUID `id` and `createdAt` / `updatedAt` timestamps. Negative years represent BCE. The variant card does not enumerate medium names or detailed bounds, so the app uses these catalog values: Painting, Sculpture, Photography, Drawing, Print, Textile, and Installation. It validates title (2–200 characters), artist (2–120), year (−4000 through the current year), and dimensions (2–100 characters).
-
-`data/artworks.json` contains nine sample records. The Student Curator Study record includes Arslan Maratbekov as its artist, which supplies the required personal element; the page footer also shows Arslan Maratbekov, student ID 242610, and group SE-2524.
-
-## Install and run
-
-Use Node.js 20 or later, then run:
+Use Node.js 20.6 or later and PostgreSQL 14 or later.
 
 ```sh
 npm install
+cp .env.example .env
+```
+
+Edit `.env` with a PostgreSQL URL. For example, create a role and database using `psql`:
+
+```sql
+CREATE ROLE museum_app LOGIN PASSWORD 'choose-a-local-password';
+CREATE DATABASE museum_catalog OWNER museum_app;
+```
+
+Set `DATABASE_URL` in `.env` to `postgresql://museum_app:choose-a-local-password@localhost:5432/museum_catalog`, then initialize and run:
+
+```sh
+npm run db:setup
 npm test
 npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000). For automatic restart while editing, run `npm run dev`.
+Open [http://localhost:3000](http://localhost:3000). `npm run dev` starts Node's watch mode. The app reads `.env` through Node's built-in env-file support; `pg` uses one shared connection pool, which closes on SIGINT and SIGTERM. `.env` is ignored by Git. `.env.example` contains placeholders only.
 
-The application writes artwork records to `data/artworks.json`. Tests use an isolated temporary JSON file. The earlier Assignment 1 `data/history.json` and calculator implementation are retained. No database is required.
+## Relational model
 
-## MVC structure
+```mermaid
+erDiagram
+    ARTISTS ||--o{ ARTWORKS : creates
+    ARTWORKS ||--o{ EXHIBITION_ARTWORKS : appears_in
+    EXHIBITIONS ||--o{ EXHIBITION_ARTWORKS : includes
 
-| Layer | Responsibility | Project files |
+    ARTISTS {
+        uuid id PK
+        text name UK
+        text nationality
+        timestamptz created_at
+    }
+    ARTWORKS {
+        uuid id PK
+        uuid artist_id FK
+        text title
+        integer year
+        text medium
+        text dimensions
+        boolean on_display
+        bigint external_artwork_id UK
+        text image_url
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    EXHIBITIONS {
+        uuid id PK
+        text title
+        text venue
+        date start_date
+        date end_date
+        timestamptz created_at
+    }
+    EXHIBITION_ARTWORKS {
+        uuid id PK
+        uuid exhibition_id FK
+        uuid artwork_id FK
+        integer position
+        timestamptz created_at
+    }
+```
+
+| Relation | Cardinality | Main rules |
 | --- | --- | --- |
-| App and server | Configure Express separately from the listener | `app.js`, `server.js` |
-| Routes | Map URL and method to controllers and middleware | `routes/` |
-| Controllers | Read request data and choose HTML or JSON responses | `controllers/` |
-| Services | Search and sort artworks, enforce uniqueness, validate calculator input | `services/` |
-| Repositories | Read and write JSON using `fs/promises` | `models/` |
-| Middleware | Log, validate, load records, handle missing routes and errors | `middlewares/` |
-| Views and assets | EJS pages, partials, CSS, and browser behavior | `views/`, `public/` |
-| Assignment 1 calculator | Keep the tested calculation as a pure function | `lib/calculator.js` |
+| `artists` → `artworks` | One artist to zero or more artworks | `artworks.artist_id` is required; artist deletion is `RESTRICT` so catalog records never lose their creator. Artist names have a case-insensitive unique index. |
+| `artworks` ↔ `exhibitions` | Many to many through `exhibition_artworks` | Deleting an exhibition cascades its join rows. Deleting a referenced artwork is restricted so its curated exhibition placement must be addressed first. |
 
-Middleware is registered as parsers and static files, request logger, routes, not-found handler, then central error handler. The logger writes method, URL, status, and elapsed milliseconds from `res.on("finish")`. The same `artworkSchema` is passed to both create and update validation. EJS `<%=` escapes artwork data; raw `<%-` is used only to include the header and footer partials.
+`db/schema.sql` defines all four tables with UUID primary keys, foreign keys, `created_at timestamptz NOT NULL DEFAULT now()`, search and foreign-key indexes, and checks for title/name/dimension lengths, supported mediums, year bounds, positive display positions, and exhibition date order. The assignment's general requirement mentions three tables; Variant 24 also explicitly requires the M:N junction, so the implementation contains the four domain tables shown above.
 
-## Business rule
+`db/seed.sql` inserts ten artists and ten artworks, five exhibitions, and seven exhibition-artwork rows. The artwork `Student Curator Study` credits Arslan Maratbekov, and the seed retains the A2 sample artwork IDs.
 
-The catalog rejects a second artwork with the same title, artist, and year, compared without case sensitivity. The service returns a conflict error, and the central handler responds with HTTP 409. This allows works with similar titles from different artists or years while preventing duplicate catalog records.
+## Existing application behavior
 
-## HTML routes
+The A2 EJS pages still use the same routes, forms, validation schema, and `artist` text field. The repository joins `artists` so the views continue receiving the artwork shape they expect. It supports search and sorting through parameterized PostgreSQL queries. The calculator remains a pure function in `lib/calculator.js`, with HTML and JSON routes.
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/` | Home page and navigation |
-| GET | `/artworks` | Collection with `q`, `medium`, `sort`, and `order` |
-| GET | `/artworks/new` | New artwork form |
-| POST | `/artworks` | Validate and create; redirects with 303 |
-| GET | `/artworks/:id` | Artwork detail |
-| GET | `/artworks/:id/edit` | Edit form |
-| POST | `/artworks/:id` | Validate and update; redirects with 303 |
-| POST | `/artworks/:id/delete` | Delete after browser confirmation |
-| GET | `/calculator` | Assignment 1 exhibition capacity calculator |
-| GET | `/about` | Student and variant details |
-| GET | any unknown path | Rendered 404 page |
-
-The list searches title, artist, medium, and dimensions without case sensitivity. It filters by the `medium` enum and sorts by `title`, `artist`, `year`, or `createdAt`. Invalid sort fields, order directions, or medium values return 400. Form submissions retain selected filters.
+The database repository is `models/artworks.repository.js`; `models/db.js` owns the single `pg.Pool`. Values use query parameters. Sort fields are selected from an explicit allowlist before they are used in SQL. The database enforces the duplicate rule with a unique index on normalized title, artist, and year, including concurrent requests.
 
 ## JSON API
 
-| Method | Path | Purpose |
+All request and response bodies use JSON. Artwork create and replace requests use the shared A2 validator.
+
+| Method | Path | Success response |
 | --- | --- | --- |
-| GET | `/api/artworks` | JSON array; accepts the same search, filter, sort, and order values as the list page |
-| GET | `/api/artworks/:id` | JSON artwork or a 404 error object |
-| GET | `/api/calculate` | Assignment 1 calculator result as JSON |
+| GET | `/api/artworks?q=&medium=&onDisplay=&sort=&order=&page=&limit=` | `{ data: [...], meta: { page, limit, total } }`; default page 1, default limit 20, maximum limit 50. `sort`: `title`, `artist`, `year`, `createdAt`, or `medium`. |
+| GET | `/api/artworks/:id` | Artwork row joined with its artist and exhibition records in one query. |
+| POST | `/api/artworks` | `201`, created row, and `Location: /api/artworks/:id`. Optional `externalArtworkId` requests external image metadata. |
+| PUT | `/api/artworks/:id` | `200` and the replaced row. |
+| DELETE | `/api/artworks/:id` | `204`; returns `404` if absent and `409` if an exhibition references it. |
+| GET | `/api/artworks/:id/exhibitions` | Array of exhibition children and their positions. |
+| POST | `/api/artworks/:id/exhibitions` | `201`; attaches the artwork to `{ "exhibitionId": "…", "position": 1 }`. |
+| POST | `/api/exhibitions` | `201`; creates an exhibition and associates optional `artworkIds` in one transaction. |
+| GET | `/api/exhibitions/:id` | Exhibition with its artwork rows. |
+| GET | `/api/reports/exhibition-artwork-counts` | `{ data: [...] }`, grouped counts using JOIN and `COUNT`. |
+| GET | `/api/reports/artwork-counts-by-medium` | `{ data: [...] }`, grouped medium counts. |
+| GET | `/api/external/artworks?q=painting` | Up to ten cleaned Art Institute search results. |
+| GET | `/api/external/artworks/:id` | One cleaned external artwork record. |
+| GET | `/api/calculate?...` | Assignment 1 calculator result. |
 
-Calculator query example:
+Malformed UUIDs return `400`; valid but missing IDs return `404`. Database errors map to `409` for unique and foreign-key conflicts, `400` for check and malformed-value errors, and return a safe message without PostgreSQL details. Server logs retain the database error for diagnosis.
 
-```text
-/api/calculate?hallArea=240&m2PerVisitor=4&openingHours=8&visitLengthMin=60
-```
+## Transaction and report
 
-Successful calculator results report 60 visitors at once, 8 slots, and 480 daily visitors for these values. Invalid calculator input returns 400. API errors use JSON with `error` and `message` fields.
+`POST /api/exhibitions` obtains a pool client, begins a transaction, inserts the exhibition, inserts its `exhibition_artworks` rows in position order, and commits. If a referenced artwork is missing or any insert fails, it rolls back both the exhibition and association rows. The automated test checks that the exhibition count does not change after a deliberately invalid second insert.
 
-## Screenshots
+The exhibition report uses `LEFT JOIN`, `GROUP BY`, and `COUNT`, so exhibitions with no artworks remain visible with count zero. The medium report groups the artworks table by its medium.
 
-Captured from the running Express app:
+## External collection
 
-- Home: ![Home page](screenshots/a2/home.png)
-- Filtered collection: ![Filtered artwork list](screenshots/a2/artworks-filtered.png)
-- Validation errors: ![Artwork form with validation errors](screenshots/a2/artwork-form-error.png)
-- Artwork detail: ![Artwork detail page](screenshots/a2/artwork-detail.png)
-- 404 page: ![Not found page](screenshots/a2/not-found.png)
-- XSS check: ![Escaped script title](screenshots/a2/xss-escaped.png)
-- Calculator: ![Exhibition capacity calculator](screenshots/a2/calculator.png)
+The integration uses the Art Institute of Chicago public API, which requires no API key. `services/art-institute.client.js` uses global `fetch`, a five-second `AbortSignal.timeout`, upstream status and JSON checks, and a process-local `Map` cache with a ten-minute TTL for successful replies. Results contain at most ten cleaned fields and include the computed `yearLabel`. The client maps request errors to `400`, external missing records to `404`, upstream failures or invalid JSON to `502`, and timeouts to `504`.
 
-The XSS test posts an artwork title of `<script>alert(1)</script>` and requests the detail page. EJS renders the angle brackets as text, so the browser receives `&lt;script&gt;...&lt;/script&gt;` and does not execute it.
+Set `ART_INSTITUTE_API_BASE_URL` in `.env` to override the default `https://api.artic.edu/api/v1`. To exercise the upstream-failure case in Postman, stop the app, temporarily start it with `ART_INSTITUTE_API_BASE_URL=http://127.0.0.1:9/api/v1 npm start`, and run the collection's “External upstream failure” request. It returns `502` after a connection failure. Restart normally afterward.
+
+## Postman
+
+Import `postman/Variant-24-A3.postman_collection.json` and `postman/Variant-24-A3.postman_environment.json`, select **A3 Local**, and start the server. The create request saves `artworkId`; later requests use it for detail, update, child reads/writes, and deletion checks. The collection includes every A3 API route plus checks for validation `400`, malformed UUID `400`, missing row `404`, duplicate `409`, referenced-artwork delete `409`, invalid pagination `400`, and external `502`/`504` behavior.
 
 ## Tests
 
-Run `npm test`. The suite includes the eight existing Assignment 1 calculator tests and nineteen Assignment 2 Supertest tests covering JSON listing and filters, bad sort values, missing records, calculator success and error responses, aggregated validation errors, duplicate conflict behavior, create/update/delete persistence, XSS escaping, and HTML/API 404 responses.
+Run `npm test` after configuring `.env` and running `npm run db:setup`. The 30 tests include the eight Assignment 1 calculator tests and A2 HTML behavior, plus PostgreSQL pagination and filters, joins, CRUD statuses, unique-index races, nested relations, transaction rollback, SQL reports, external mapping/cache enrichment, and upstream timeouts. The external client is mocked in tests; running the suite does not depend on the public Art Institute service.
+
+## A2 screenshots
+
+- Home: ![Home page](screenshots/a2/home.png)
+- Filtered collection: ![Filtered artwork list](screenshots/a2/artworks-filtered.png)
+- Validation: ![Artwork form validation](screenshots/a2/artwork-form-error.png)
+- Artwork detail: ![Artwork detail page](screenshots/a2/artwork-detail.png)
+- Calculator: ![Exhibition capacity calculator](screenshots/a2/calculator.png)

@@ -5,10 +5,10 @@
   "type": "module",
   "description": "Assignment 2: Express MVC Museum and Art Gallery Catalog, variant 24",
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.js",
-    "dev": "node --env-file-if-exists=.env --watch server.js",
-    "db:setup": "node --env-file-if-exists=.env scripts/db-setup.js",
-    "test": "node --env-file-if-exists=.env --test"
+    "start": "node --env-file=.env server.js",
+    "dev": "node --env-file=.env --watch server.js",
+    "db:setup": "node --env-file=.env scripts/db-setup.js",
+    "test": "node --env-file=.env --test"
   },
   "dependencies": {
     "ejs": "^7.0.2",
