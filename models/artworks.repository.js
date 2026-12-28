@@ -99,9 +99,11 @@ export async function update(id, changes) {
     RETURNING id`, [changes.artist]);
   const result = await pool.query(`
     UPDATE artworks SET artist_id = $2, title = $3, year = $4, medium = $5,
-      dimensions = $6, on_display = $7, updated_at = now()
+      dimensions = $6, on_display = $7,
+      external_artwork_id = COALESCE($8, external_artwork_id),
+      image_url = COALESCE($9, image_url), updated_at = now()
     WHERE id = $1 RETURNING id`, [id, artistRows[0].id, changes.title, changes.year,
-    changes.medium, changes.dimensions, changes.onDisplay]);
+    changes.medium, changes.dimensions, changes.onDisplay, changes.externalArtworkId ?? null, changes.imageUrl ?? null]);
   return result.rowCount ? findById(result.rows[0].id) : null;
 }
 
